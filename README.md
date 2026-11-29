@@ -25,4 +25,3 @@
 - [更新日志](CHANGELOG.md)
 - [维护和发布流程](docs/MAINTAINING.md)
 - [架构说明](docs/ARCHITECTURE.md)
-- [测试说明](docs/TESTING.md)
