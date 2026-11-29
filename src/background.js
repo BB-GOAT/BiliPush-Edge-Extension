@@ -198,7 +198,7 @@ async function flushPending(state, settings, liveChecked, sent) {
     const item = state.pending[index];
     const kind = item.kind ?? 'video';
     // 设置变更后尚未发送的通知也遵循最新筛选规则。
-    if (matches(item, settings) && itemUrl(kind, item.id)) {
+    if (matches(item, settings, state.account) && itemUrl(kind, item.id)) {
       // 直播列表读取失败时保留待发项，等下一次确认还在播再通知。
       if (kind === 'live' && !liveChecked) {
         index++;
@@ -256,7 +256,7 @@ function recordScan(kind, result, state, settings) {
   const queued = [];
   const filtered = [];
   for (const item of result.fresh) {
-    (matches(item, settings) ? queued : filtered).push(item);
+    (matches(item, settings, state.account) ? queued : filtered).push(item);
   }
   state.pending.push(...queued.sort((a, b) => (a.published ?? 0) - (b.published ?? 0))
     .map(item => kind === 'live' ? { ...item, session: crypto.randomUUID() } : item));
@@ -442,7 +442,7 @@ async function saveSettings(input) {
     if (kind === 'dynamic') state.dynamicBaseline = false;
     if (kind === 'live') state.liveRooms = null;
   }
-  state.pending = state.pending.filter(item => matches(item, settings));
+  state.pending = state.pending.filter(item => matches(item, settings, state.account));
   if (!state.pending.length) delete state.globalIssues.notification;
   const kinds = enabledKinds(settings);
   if (!state.failures) state.error = sourceErrors(state, kinds);
@@ -467,7 +467,7 @@ async function saveIssueLimit(limit) {
   return status();
 }
 
-async function latestTestPost(kind) {
+async function latestTestPost(kind, account) {
   const video = kind === 'video';
   const maxPages = video ? 1 : (await read()).settings.maxPages;
   const offsets = new Set();
@@ -475,7 +475,7 @@ async function latestTestPost(kind) {
   for (let page = 1; page <= maxPages; page++) {
     const data = await feed(video ? 'video' : 'all', offset);
     if (!Array.isArray(data?.items)) throw new Error('B站未返回有效的关注动态列表。');
-    const latest = data.items.map(video ? videoFromItem : dynamicFromItem).filter(Boolean)
+    const latest = data.items.map(video ? videoFromItem : dynamicFromItem).filter(item => item && item.uid !== account)
       .sort((a, b) => b.published - a.published)[0];
     if (latest) return latest;
     if (!data.has_more || page === maxPages) break;
@@ -491,8 +491,8 @@ async function testNotification(kind, demo) {
   if (demo) {
     item = { kind, id: 'demo', author: '示例 UP 主', title: '示例直播间 · 点击返回扩展设置' };
   } else {
-    await currentAccount();
-    item = kind === 'live' ? (await liveRooms())[0] : await latestTestPost(kind);
+    const account = String((await currentAccount()).mid);
+    item = kind === 'live' ? (await liveRooms()).find(room => room.uid !== account) : await latestTestPost(kind, account);
     if (!item) return { noLive: true };
   }
   // 仅替换同类型的测试横幅，正式通知与检查状态均不受影响。

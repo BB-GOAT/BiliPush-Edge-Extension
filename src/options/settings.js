@@ -20,7 +20,7 @@ const CHECK_LABELS = { ...KIND_LABELS, account: '登录检查', notification: '�
   check: '扩展运行', quick: '快速检查', test: '测试通知' };
 const LOG_LEVELS = { info: '信息', warning: '警告', error: '错误' };
 const LOG_OUTCOMES = {
-  filtered: '被筛掉（不在本类别的提醒范围内）',
+  filtered: '被筛掉（本人内容或不在本类别的提醒范围内）',
   queued: '加入待发队列',
   accepted: 'Edge 已接受通知'
 };

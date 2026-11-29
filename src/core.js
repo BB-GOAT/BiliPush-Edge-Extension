@@ -126,7 +126,8 @@ export function liveFromResponse(data) {
   return [...rooms.values()];
 }
 
-export function matches(item, settings) {
+export function matches(item, settings, account) {
+  if (item.uid === account) return false;
   const rule = settings.rules[item.kind ?? 'video'];
   if (rule?.mode === 'all') return true;
   if (rule?.mode !== 'selected') return false;

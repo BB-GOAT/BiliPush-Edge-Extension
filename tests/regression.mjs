@@ -1013,6 +1013,102 @@ equal(store.state.pending.map(entry => entry.id), ['BV0000000006']);
 await message('check');
 equal(sent.slice(beforeRetryList).map(entry => entry.id), ['video:BV0000000006']);
 
+// 本人内容在所有关注、白名单和黑名单下均不推送，仍推进检查进度
+mid = '500';
+feed = [item(100)];
+dynamics = [dynamic(100)];
+rooms = [room(100)];
+await message('save', { settings: { rules: Object.fromEntries(['video', 'dynamic', 'live']
+  .map(kind => [kind, { mode: 'all' }])) } });
+await message('check');
+for (const [index, rule] of [
+  { mode: 'all' },
+  { mode: 'selected', listMode: 'allow', uids: ['500', '20'] },
+  { mode: 'selected', listMode: 'block', uids: ['10'] }
+].entries()) {
+  await message('save', { settings: { rules: Object.fromEntries(['video', 'dynamic', 'live']
+    .map(kind => [kind, rule])) } });
+  const own = 101 + index * 2;
+  const other = own + 1;
+  feed = [item(own, mid), item(other, '20'), ...feed];
+  dynamics = [dynamic(own, mid), dynamic(other, '20'), ...dynamics];
+  rooms.push(room(own, mid), room(other, '20'));
+  const beforeOwnCheck = sent.length;
+  await message('check');
+  equal(sent.slice(beforeOwnCheck).map(entry => entry.id.replace(/^(live:\d+):.+$/, '$1')),
+    [`video:BV${String(other).padStart(10, '0')}`, `dynamic:${2000 + other}`, `live:${3000 + other}`]);
+  equal(store.state.pending, []);
+  equal(store.state.seen.includes(`BV${String(own).padStart(10, '0')}`), true);
+  equal(store.state.dynamicSeen.includes(String(2000 + own)), true);
+  equal(store.state.liveRooms.includes(String(3000 + own)), true);
+  for (const kind of ['video', 'dynamic', 'live']) {
+    const filtered = sessionStore.recentIssues.entries.findLast(entry => entry.source === kind).details.groups[0];
+    equal(filtered.outcome, 'filtered');
+    equal(filtered.total, 1);
+  }
+  await message('check');
+  equal(sent.length, beforeOwnCheck + 3);
+}
+
+// 升级前排队的本人内容在发送前移除，直播读取失败时也不能保留本人待发项
+const ownPending = [
+  { id: 'BV0000000901', uid: mid, author: '本人', title: '旧投稿待发项' },
+  { kind: 'dynamic', id: '2901', uid: mid, author: '本人', title: '旧动态待发项' },
+  { kind: 'live', id: String(3101), uid: mid, author: '本人', title: '旧直播待发项', session: 'old-session' }
+];
+store.state.pending.push(...structuredClone(ownPending));
+const beforeOwnRetry = sent.length;
+liveFailure = true;
+await message('check');
+equal(store.state.pending, []);
+equal(sent.length, beforeOwnRetry);
+liveFailure = false;
+
+// 保存设置同样清理本人待发项，同时保留其他 UP 主的通知
+const otherPending = { kind: 'dynamic', id: '2902', uid: '20', author: '其他 UP', title: '待发动态' };
+store.state.pending.push(...structuredClone(ownPending), otherPending);
+await message('save', { settings: { rules: Object.fromEntries(['video', 'dynamic', 'live']
+  .map(kind => [kind, { mode: 'all' }])) } });
+equal(store.state.pending, [otherPending]);
+await message('check');
+equal(sent.at(-1).id, 'dynamic:2902');
+
+// 测试通知也跳过本人，动态测试可继续翻页寻找其他 UP 主
+feed = [item(902, mid), item(901, '20')];
+dynamics = [dynamic(902, mid), dynamic(901, '20')];
+rooms = [room(902, mid), room(901, '20')];
+const beforeOwnTest = structuredClone(store);
+equal(await message('test', { kind: 'video' }), { title: '视频 901' });
+equal(await message('test', { kind: 'dynamic' }), { title: '动态 901' });
+equal(await message('test', { kind: 'live' }), { title: '直播 901' });
+dynamicPages.set('', { items: [dynamic(903, mid)], has_more: true, offset: 'other-author' });
+dynamicPages.set('other-author', { items: [dynamic(901, '20')], has_more: false });
+equal(await message('test', { kind: 'dynamic' }), { title: '动态 901' });
+dynamicPages.clear();
+feed = [item(902, mid)];
+dynamics = [dynamic(902, mid)];
+rooms = [room(902, mid)];
+const beforeOnlyOwnTest = sent.length;
+await assert.rejects(message('test', { kind: 'video' }), /没有可用于测试的视频/);
+checks++;
+await assert.rejects(message('test', { kind: 'dynamic' }), /没有可用于测试的普通动态/);
+checks++;
+equal(await message('test', { kind: 'live' }), { noLive: true });
+equal(sent.length, beforeOnlyOwnTest);
+equal(store, beforeOwnTest);
+
+// 换号后以新登录账号判断本人，上一账号作为其他作者可正常提醒
+mid = '20';
+await message('check');
+feed = [item(904, mid), item(905, '500'), ...feed];
+dynamics = [dynamic(904, mid), dynamic(905, '500'), ...dynamics];
+rooms.push(room(904, mid), room(905, '500'));
+const beforeOwnAccountSwitch = sent.length;
+await message('check');
+equal(store.state.account, mid);
+equal(sent.slice(beforeOwnAccountSwitch).map(entry => entry.id.replace(/^(live:\d+):.+$/, '$1')),
+  ['video:BV0000000905', 'dynamic:2905', 'live:3905']);
+
 const manifest = JSON.parse(await fs.readFile(new URL('manifest.json', root), 'utf8'));
 const optionsHtml = await fs.readFile(new URL(optionsPage, root), 'utf8');
 equal(manifest.name, '哔哩哔哩推送');
