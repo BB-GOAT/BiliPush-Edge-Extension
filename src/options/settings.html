@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>哔哩哔哩推送 · 设置</title><link rel="stylesheet" href="settings.css">
+</head>
+<body>
+<main>
+  <header><img src="../../assets/icon.png" alt="" width="52" height="52"><div><h1>哔哩哔哩推送</h1><p>当关注的UP开播或更新视频/动态时发出Windows通知提醒</p></div></header>
+  <section aria-labelledby="status-title">
+    <div class="section-head"><h2 id="status-title">运行状态</h2><span id="badge" role="status">正在读取</span></div>
+    <dl class="overview"><div><dt>当前账号</dt><dd id="account">尚未检查</dd></div><div><dt>上次读取内容</dt><dd><span id="attempt">—</span><small id="attempt-trigger" hidden></small></dd></div><div><dt>下次定时读取</dt><dd id="next">—</dd></div><div><dt>下次快速检查</dt><dd id="next-quick">—</dd></div></dl>
+    <div id="error" class="error" role="alert" hidden></div>
+    <ul id="sources" aria-label="各类检查状态"></ul>
+    <div class="buttons">
+      <button id="check" type="button">立即检查</button>
+      <button id="test-video" class="secondary" type="button">测试投稿</button>
+      <button id="test-dynamic" class="secondary" type="button">测试动态</button>
+      <button id="test-live" class="secondary" type="button">测试直播</button>
+      <a href="https://www.bilibili.com/" target="_blank" rel="noreferrer">打开 B站 / 登录</a>
+    </div>
+    <p id="check-feedback" class="hint" role="status"></p>
+    <button id="test-live-demo" class="secondary" type="button" hidden>发送演示通知</button>
+  </section>
+  <section>
+    <details>
+      <summary><h2>运行日志</h2><span id="log-count" class="hint"></span></summary>
+      <p class="hint">仅在本次 Edge 会话中保留。完全退出、重新加载扩展或切换 B 站账号后清空。</p>
+      <div class="diagnostic-controls">
+        <label>显示等级<select id="log-filter">
+          <option value="all">全部</option><option value="issues">警告和错误</option>
+          <option value="info">信息（INFO）</option><option value="warning">警告（WARNING）</option>
+          <option value="error">错误（ERROR）</option>
+        </select></label>
+        <label>保留上限<select id="log-limit" disabled>
+          <option value="20">20 条</option><option value="50" selected>50 条</option><option value="100">100 条</option>
+        </select></label>
+      </div>
+      <p id="log-feedback" class="hint" role="status" hidden></p>
+      <p id="log-empty" class="hint">暂无运行日志。</p>
+      <table id="logs" hidden>
+        <thead><tr><th scope="col">时间</th><th scope="col">等级</th><th scope="col">项目</th><th scope="col">事件</th></tr></thead>
+        <tbody id="log-list"></tbody>
+      </table>
+      <p class="hint">「Edge 已接受通知」表示扩展已提交通知。横幅是否显示由 Edge 和 Windows 的通知设置决定。</p>
+    </details>
+  </section>
+  <section aria-labelledby="settings-title">
+    <h2 id="settings-title">提醒设置</h2>
+    <form id="settings">
+      <label class="toggle"><input id="enabled" type="checkbox">启用自动检查与通知</label>
+      <label class="toggle"><input id="quickCheck" type="checkbox">快速检查投稿与动态（每 30 秒）</label>
+      <div class="fields"><label>普通检查间隔（分钟）<input id="interval" type="number" min="1" max="60" step="1" required><small>用于直播。关闭快速检查后，也用于投稿和动态。默认 3 分钟。</small></label>
+      <label>投稿与动态的完整检查间隔（分钟）<input id="fullInterval" type="number" min="5" max="60" step="1" required><small>快速检查开启时用于补漏，支持 5～60 分钟，默认 15 分钟。</small></label>
+      <label>视频和动态的检查页数<input id="maxPages" type="number" min="1" max="10" step="1" required><small>每类最多检查这么多页，默认 5 页。</small></label></div>
+      <div id="rules"></div>
+      <label class="toggle"><input id="silent" type="checkbox">静音通知（仍显示桌面横幅）</label>
+      <div class="buttons"><button type="submit">保存设置</button><span id="feedback" role="status" aria-live="polite"></span></div>
+    </form>
+  </section>
+  <section aria-labelledby="history-title"><div class="section-head"><h2 id="history-title">最近检测到的内容</h2><span class="hint">最多保留 100 条</span></div><p class="hint">检测记录包含初次读到的内容，不代表每条都发送过通知。</p><div id="history"></div></section>
+  <footer>Edge 自动沿用 B站登录状态。各类提醒首次开启时，只记录已有内容。<br>需要 Edge 在后台运行。电脑休眠、断网或浏览器完全退出时无法按时检查。</footer>
+</main>
+<dialog id="follow-picker" aria-labelledby="picker-title" aria-describedby="picker-description">
+  <div class="picker-header">
+    <div>
+      <h2 id="picker-title">选择 UP 主</h2>
+      <p id="picker-description" class="hint">从当前 B 站账号的关注列表中选择</p>
+    </div>
+    <button id="picker-close" class="secondary picker-close" type="button" aria-label="关闭选择面板">×</button>
+  </div>
+  <div id="picker-kinds" role="group" aria-label="提醒类别"></div>
+  <div class="picker-mode">
+    <label>名单模式<select id="picker-list-mode" aria-describedby="picker-mode-hint">
+      <option value="allow">白名单</option>
+      <option value="block">黑名单</option>
+    </select></label>
+    <span id="picker-mode-hint" class="hint"></span>
+  </div>
+  <div class="picker-filters">
+    <input id="picker-search" type="search" placeholder="搜索 UP 主昵称" aria-label="搜索 UP 主昵称" autofocus>
+    <label class="toggle"><input id="picker-only-selected" type="checkbox">仅看已选</label>
+  </div>
+  <div class="picker-bulk" role="group" aria-label="批量选择" aria-describedby="picker-bulk-hint">
+    <button class="secondary" type="button" data-selection="all" disabled>全选</button>
+    <button class="secondary" type="button" data-selection="invert" disabled>反选</button>
+    <button class="secondary" type="button" data-selection="none" disabled>全不选</button>
+    <span id="picker-bulk-hint" class="hint">仅作用于当前列表</span>
+  </div>
+  <div id="picker-list" role="group" aria-label="UP 主列表"></div>
+  <div class="picker-progress">
+    <p id="picker-status" class="hint" role="status"></p>
+    <button id="picker-retry" class="secondary" type="button" hidden>重试加载</button>
+  </div>
+  <div class="picker-footer">
+    <div>
+      <strong id="picker-count" aria-live="polite"></strong>
+      <small id="picker-scope"></small>
+      <small>确认后回到设置页，再点「保存设置」。</small>
+    </div>
+    <div class="buttons">
+      <button id="picker-cancel" class="secondary" type="button">取消</button>
+      <button id="picker-confirm" type="button">确认</button>
+    </div>
+  </div>
+</dialog>
+<template id="source-template">
+  <li class="source">
+    <div><strong class="source-title"></strong><span class="source-state"></span></div>
+    <div><strong class="source-error" hidden></strong><span class="source-meta hint"></span><span class="source-note hint" hidden></span></div>
+    <div class="source-retry" hidden><strong></strong><span class="hint"></span></div>
+  </li>
+</template>
+<template id="rule-template">
+  <fieldset class="rule">
+    <legend></legend>
+    <label>提醒范围<select>
+      <option value="off">关闭</option>
+      <option value="all">所有已关注的 UP 主</option>
+      <option value="selected">按黑白名单筛选</option>
+    </select></label>
+    <div class="rule-selection" hidden>
+      <strong></strong>
+      <button type="button" aria-haspopup="dialog">选择 UP 主</button>
+    </div>
+  </fieldset>
+</template>
+<script type="module" src="settings.js"></script>
+</body>
+</html>
